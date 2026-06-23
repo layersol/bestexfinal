@@ -1,0 +1,434 @@
+<template>
+  <section class="listing-container">
+  
+  <div class="layout">
+    <!-- Filters Sidebar -->
+    <aside class="filters">
+     
+        <h3 class="filters-title">Filters</h3>
+
+        <!-- Stops Filter -->
+        <div class="filter-group">
+          <label class="filter-label">Stops</label>
+          <div><input type="checkbox" id="nonstop" /> <label for="nonstop">Non-stop</label></div>
+          <div><input type="checkbox" id="oneStop" /> <label for="oneStop">1 Stop</label></div>
+          <div><input type="checkbox" id="twoStops" /> <label for="twoStops">2+ Stops</label></div>
+        </div>
+
+        <!-- Airlines Filter -->
+        <div class="filter-group">
+          <label class="filter-label">Airlines</label>
+          <div><input type="checkbox" id="emirates" /> <label for="emirates">Emirates</label></div>
+          <div><input type="checkbox" id="qatar" /> <label for="qatar">Qatar Airways</label></div>
+          <div><input type="checkbox" id="turkish" /> <label for="turkish">Turkish Airlines</label></div>
+        </div>
+
+        <!-- Price Range Filter -->
+        <div class="filter-group">
+          <label class="filter-label">Price Range</label>
+          <input type="range" min="100" max="2000" step="50" value="800" class="range-slider" />
+          <span class="range-text">$100 - $2000</span>
+        </div>
+      </aside>
+
+<section class="flight-list">
+  <!-- Loader -->
+  <div v-if="loading" class="loader">
+    <div class="spinner"></div>
+    <p>Fetching best flights for you...</p>
+  </div>
+
+  <!-- Flights found -->
+  <div v-else-if="flights.length > 0">
+    <div v-for="(flight, fIndex) in flights" :key="fIndex" class="flight-card">
+      <div class="flight-summary">
+        <div class="flight-rows">
+          <div class="rows-left">
+            <!-- Loop itineraries (outbound, return, etc.) -->
+            <div
+              v-for="(itinerary, iIndex) in flight.itineraries"
+              :key="iIndex"
+              class="flight-row"
+            >
+              <div class="airline">
+                <img
+                  :src="getAirlineLogo(itinerary.segments[0].carrierCode)"
+                  alt="Airline"
+                />
+                <span>{{ itinerary.segments[0].carrierCode }}</span>
+              </div>
+
+              <div class="departure">
+                <h3>{{ formatTime(itinerary.segments[0].departure.at) }}</h3>
+                <p>{{ itinerary.segments[0].departure.iataCode }}</p>
+              </div>
+
+              <div class="duration">
+                <p>{{ itinerary.duration }}</p>
+                <small v-if="itinerary.segments.length > 1">
+                  {{ itinerary.segments.length - 1 }} Stop(s)
+                </small>
+                <small v-else>Non-stop</small>
+              </div>
+
+              <div class="arrival">
+                <h3>
+                  {{
+                    formatTime(
+                      itinerary.segments[itinerary.segments.length - 1].arrival.at
+                    )
+                  }}
+                </h3>
+                <p>
+                  {{
+                    itinerary.segments[itinerary.segments.length - 1].arrival
+                      .iataCode
+                  }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Price on the right -->
+          <div class="price-section">
+            <h3>{{ flight.price.total }} {{ flight.price.currency }}</h3>
+            <button class="book-btn">Book Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toggle -->
+      <div class="details-toggle" @click="toggleDetails($event)">
+        ▼ View Details
+      </div>
+
+      <!-- Expanded Details -->
+      <div class="flight-details">
+        <!-- Tabs -->
+        <div class="tabs">
+          <div
+            class="tab active"
+            @click="switchTab($event, 'itinerary')"
+          >
+            Itinerary
+          </div>
+          <div class="tab" @click="switchTab($event, 'fare')">Fare Details</div>
+        </div>
+
+        <!-- Itinerary Tab -->
+        <div class="tab-content active" id="itinerary">
+          <div
+            v-for="(itinerary, iIndex) in flight.itineraries"
+            :key="iIndex"
+          >
+            <div class="trip-label">
+              {{ iIndex === 0 ? "Outbound" : "Return" }}:
+              {{ itinerary.segments[0].departure.iataCode }} →
+              {{ itinerary.segments[itinerary.segments.length - 1].arrival.iataCode }}
+            </div>
+
+            <!-- Loop segments -->
+            <div
+              v-for="(segment, sIndex) in itinerary.segments"
+              :key="sIndex"
+              class="segment"
+            >
+              <p>
+                <strong>
+                  {{ segment.departure.iataCode }} →
+                  {{ segment.arrival.iataCode }}
+                </strong>
+                | {{ formatDate(segment.departure.at) }} |
+                {{ segment.duration }}
+              </p>
+              <small>
+                {{ segment.carrierCode }} {{ segment.number }} |
+                Aircraft: {{ segment.aircraft.code }} |
+                {{ segment.cabin }}
+              </small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fare Details -->
+        <div class="tab-content" id="fare">
+          <div class="fare-breakup">
+            <p>Base Fare: {{ flight.price.base }}</p>
+            <p>Taxes & Fees: {{ flight.price.total - flight.price.base }}</p>
+            <hr />
+            <p>
+              <strong>Total: {{ flight.price.total }} {{ flight.price.currency }}</strong>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- No flights -->
+  <div v-else class="no-flights">
+    <p>No flights found for your search. Try different dates or routes.</p>
+  </div>
+</section>
+
+
+   
+  </div>
+</section>
+
+</template>
+
+<script>
+import axios from "axios";
+
+export default {
+  name: "Listing",
+  data() {
+    return {
+      flights: [],
+      loading: true,
+      responseReceived: false, // new flag
+    };
+  },
+  async mounted() {
+    // Get from localStorage
+    const params = JSON.parse(localStorage.getItem("flightSearchParams"));
+
+    try {
+      const response = await axios.get("/api/amadeus/search-flights", {
+        params,
+      });
+
+      this.flights =  response.data.data || [];
+
+    } catch (error) {
+      console.error("Error fetching flights:", error);
+    } finally {
+      this.loading = false;
+    }
+  },
+};
+</script>
+
+<style scoped>
+.listing-container {
+  max-width: 1200px;
+  margin: auto;
+  padding: 20px 0;
+  
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 20px;
+}
+
+/* Filters */
+.filters {
+  background: #fff;
+  padding: 15px;
+  border-radius: 2px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+.filters-title {
+  margin: 0 0 15px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #333;
+}
+
+.filter-group {
+  margin-bottom: 20px;
+}
+
+.filter-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: bold;
+  font-size: 14px;
+  color: #444;
+}
+
+.range-slider {
+  width: 100%;
+  margin: 5px 0;
+}
+
+.range-text {
+  font-size: 13px;
+  color: #555;
+}
+
+/* Flight Card */
+.flight-card {
+  background: #fff;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.flight-summary {
+  border-bottom: 1px solid #eee;
+}
+
+.flight-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 1fr 1fr 200px;
+  align-items: center;
+  padding: 12px 15px;
+  gap: 10px;
+}
+
+.flight-row.inbound {
+  border-top: 1px dashed #eee;
+}
+
+.airline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.airline img {
+  height: 28px;
+}
+
+.departure, .arrival {
+  text-align: center;
+}
+
+.duration {
+  text-align: center;
+  font-size: 14px;
+}
+
+.price {
+  text-align: right;
+  grid-row: span 2; /* spans outbound + inbound */
+}
+
+
+
+/* Details */
+.details-toggle {
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+  background: #f7f7f7;
+  font-size: 14px;
+}
+
+.flight-details {
+  display: none;
+  padding: 15px;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 15px;
+  margin-bottom: 10px;
+}
+
+.tab {
+  padding: 6px 12px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.tab.active {
+  border-color: #0077ff;
+  font-weight: bold;
+}
+
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+
+.trip-label {
+  margin-top: 10px;
+  font-weight: bold;
+}
+
+.segment {
+  padding: 6px 0;
+  border-bottom: 1px dashed #ddd;
+}
+
+.fare-breakup {
+  font-size: 14px;
+}
+.flight-rows {
+  display: flex;
+  justify-content: space-between;
+  align-items: stretch;
+}
+
+.rows-left {
+  flex: 1;
+}
+
+.flight-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.flight-row:last-child {
+  border-bottom: none;
+}
+
+.price-section {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: right;
+  min-width: 150px;
+  padding-left: 20px;
+  border-left: 1px solid #ddd;
+}
+
+
+.loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+}
+.spinner {
+  width: 50px;
+  height: 50px;
+  border: 5px solid #ddd;
+  border-top: 5px solid #0077ff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.no-flights {
+  text-align: center;
+  padding: 20px;
+  font-size: 1.1em;
+ text-align: center;
+  background-color: #fff;
+  color: rgb(0, 0, 0);
+  padding: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+
+</style>

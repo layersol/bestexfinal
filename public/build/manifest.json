@@ -1,0 +1,31 @@
+{
+  "resources/css/app.css": {
+    "file": "assets/app-tn0RQdqM.css",
+    "src": "resources/css/app.css",
+    "isEntry": true,
+    "names": [
+      "app.css"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-Cbb4Q3xo.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "css": [
+      "assets/app-BsM4JrO0.css"
+    ],
+    "assets": [
+      "assets/sabretrips-logo-DI_Rjlnl.jpg",
+      "assets/payment-DFawN8L-.png"
+    ]
+  },
+  "resources/js/frontend/images/payment.png": {
+    "file": "assets/payment-DFawN8L-.png",
+    "src": "resources/js/frontend/images/payment.png"
+  },
+  "resources/js/frontend/images/sabretrips-logo.jpg": {
+    "file": "assets/sabretrips-logo-DI_Rjlnl.jpg",
+    "src": "resources/js/frontend/images/sabretrips-logo.jpg"
+  }
+}
